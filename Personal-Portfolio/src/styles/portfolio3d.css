@@ -859,7 +859,10 @@ body {
 
 .resume-bar-card {
   padding: 22px 28px;
-  display: flex;
+}
+
+.resume-bar-card .card-3d-content {
+  flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -876,22 +879,26 @@ body {
 ============================================================================ */
 .about-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
   gap: 24px;
   align-items: stretch;
 }
 
 .about-photos-card {
+  padding: 14px;
+}
+
+.about-photos-card .card-3d-content {
   display: grid;
   grid-template-columns: 1.15fr 0.85fr;
   gap: 14px;
-  padding: 14px;
+  align-items: stretch;
 }
 
 .about-photo-slot {
   border-radius: 14px;
   overflow: hidden;
-  min-height: 290px;
+  height: 320px;
   cursor: pointer;
   background: #0c0e16;
   border: 1px solid var(--border-hairline);
@@ -901,7 +908,7 @@ body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 40%;
+  object-position: center 38%;
   display: block;
   transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -911,7 +918,7 @@ body {
 }
 
 .about-photo-slot.emblem {
-  background: #ffffff;
+  background: radial-gradient(circle at center, rgba(255, 255, 255, 0.09) 0%, rgba(12, 14, 22, 0.92) 72%);
   padding: 22px;
   display: flex;
   align-items: center;
@@ -919,14 +926,26 @@ body {
 }
 
 .about-photo-slot.emblem img {
+  width: 176px;
+  height: 176px;
   object-fit: contain;
-  max-height: 210px;
+  border-radius: 50%;
+  background: #ffffff;
+  padding: 8px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
 }
 
 .about-story-card {
   padding: 32px;
+}
+
+.about-story-card .card-3d-content {
   justify-content: center;
   gap: 16px;
+}
+
+.about-story-card .tag-row {
+  margin-top: 4px;
 }
 
 .about-story-card h3 {
@@ -953,6 +972,9 @@ body {
 
 .contact-card {
   padding: 30px;
+}
+
+.contact-card .card-3d-content {
   gap: 18px;
 }
 
@@ -1363,7 +1385,7 @@ body {
 
   .nav-links.open { display: flex; }
 
-  .about-photos-card {
+  .about-photos-card .card-3d-content {
     grid-template-columns: 1fr;
   }
 
