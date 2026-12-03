@@ -1393,3 +1393,96 @@ body {
     padding: 64px 0;
   }
 }
+
+
+/* ============================================================================
+   INTERACTIVE 3D HOLOGRAM / PRISM FOIL EFFECT ON ALL PICTURES
+============================================================================ */
+.holo-photo-wrap {
+  position: relative;
+  overflow: hidden;
+  transform-style: preserve-3d;
+  transition: transform 0.22s ease-out;
+  will-change: transform;
+  --hx: 50%;
+  --hy: 50%;
+  --h-angle: 115deg;
+  --h-pos: 50% 50%;
+}
+
+.holo-photo-img {
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.holo-foil-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 2;
+  background: linear-gradient(
+    var(--h-angle),
+    transparent 12%,
+    rgba(34, 211, 238, 0.42) 28%,
+    rgba(99, 102, 241, 0.46) 44%,
+    rgba(236, 72, 153, 0.36) 58%,
+    rgba(250, 204, 21, 0.34) 72%,
+    transparent 88%
+  );
+  background-size: 220% 220%;
+  background-position: var(--h-pos);
+  mix-blend-mode: color-dodge;
+  transition: opacity 0.32s ease;
+}
+
+.holo-scanline-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 3;
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.08) 0px,
+    rgba(255, 255, 255, 0.08) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  mix-blend-mode: overlay;
+  transition: opacity 0.32s ease;
+}
+
+.holo-glare-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 4;
+  background: radial-gradient(
+    260px circle at var(--hx) var(--hy),
+    rgba(255, 255, 255, 0.34),
+    rgba(147, 197, 253, 0.14) 38%,
+    transparent 68%
+  );
+  mix-blend-mode: screen;
+  transition: opacity 0.28s ease;
+}
+
+.holo-photo-wrap:hover .holo-foil-layer {
+  opacity: 0.78;
+}
+
+.holo-photo-wrap:hover .holo-scanline-layer {
+  opacity: 0.55;
+}
+
+.holo-photo-wrap:hover .holo-glare-layer {
+  opacity: 0.9;
+}
+
+/* Keep badges & overlays crisp above holographic foil */
+.project-thumb-badge,
+.project-thumb-status {
+  z-index: 6;
+}

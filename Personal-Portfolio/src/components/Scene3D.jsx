@@ -41,8 +41,9 @@ const PORTRAIT_VERT = /* glsl */ `
 const PORTRAIT_FRAG = /* glsl */ `
   uniform sampler2D uTexture;
   uniform vec2 uPointer;
+  uniform float uHover;
   uniform float uTime;
-  uniform int uMode;
+  uniform int uMode; // 0 = Studio + Subtle Holo on Hover, 1 = Editorial Mono, 2 = Full Hologram Foil
   uniform float uTexAspect;
   uniform float uPlaneAspect;
 
@@ -61,33 +62,57 @@ const PORTRAIT_FRAG = /* glsl */ `
     return (uv - 0.5) * scale + 0.5;
   }
 
+  // Smooth cosine rainbow palette for realistic holographic foil refraction
+  vec3 holoSpectrum(float t) {
+    return 0.52 + 0.48 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
+  }
+
   void main() {
     vec2 baseUv = coverUv(vUv, uTexAspect, uPlaneAspect);
-    vec2 sampleUv = clamp(baseUv - uPointer * vDepth * 0.042, 0.002, 0.998);
+    // Pronounced holographic depth parallax shift on pointer motion
+    vec2 sampleUv = clamp(baseUv - uPointer * vDepth * 0.068, 0.002, 0.998);
     vec3 col = texture2D(uTexture, sampleUv).rgb;
     col = pow(col, vec3(1.02));
+
+    vec3 N = normalize(vNormal);
+    vec3 V = normalize(vViewPos);
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.4);
+
+    // Prismatic angle shift driven by cursor + UV diagonal
+    float diag = vUv.x * 0.85 + vUv.y * 0.55 + uPointer.x * 0.65 - uPointer.y * 0.45;
+    vec3 rainbow = holoSpectrum(diag * 1.15 + uTime * 0.06);
+
+    // Specular foil band sweeping across the portrait
+    float band = exp(-pow((vUv.x * 0.9 - vUv.y * 0.45) - (uPointer.x * 0.55 + 0.2), 2.0) * 14.0);
+    float scanlines = 0.5 + 0.5 * sin(vUv.y * 260.0 + uTime * 2.5);
 
     if (uMode == 1) {
       float gray = dot(col, vec3(0.299, 0.587, 0.114));
       gray = smoothstep(0.05, 0.96, gray);
       col = mix(vec3(0.05, 0.055, 0.07), vec3(0.96, 0.97, 1.0), gray);
+      col += rainbow * band * uHover * 0.14;
     } else if (uMode == 2) {
+      // Full Interactive Hologram Projection Mode
       float gray = dot(col, vec3(0.299, 0.587, 0.114));
-      vec3 baseMono = mix(vec3(0.04, 0.05, 0.08), vec3(0.74, 0.78, 0.86), gray * 0.85);
-      float contour = abs(fract(vDepth * 26.0 - uTime * 0.16) - 0.5);
-      float contourLine = 1.0 - smoothstep(0.015, 0.065, contour);
-      col = baseMono + vec3(0.35, 0.62, 1.0) * contourLine * 0.45;
+      vec3 holoBase = mix(col * 0.82, vec3(gray) * vec3(0.75, 0.9, 1.0), 0.42);
+      float scanSweep = exp(-pow(fract(vUv.y - uTime * 0.22) - 0.5, 2.0) * 90.0);
+      col = holoBase;
+      col += rainbow * (band * 0.36 + fresnel * 0.55 + 0.09);
+      col += vec3(0.35, 0.82, 1.0) * scanSweep * 0.25;
+      col *= (0.9 + 0.1 * scanlines);
+    } else {
+      // Studio Mode: Crisp natural portrait + smooth interactive holographic prism sheen on hover
+      col += rainbow * (band * 0.22 + fresnel * 0.28) * (0.28 + 0.72 * uHover);
+      col *= (1.0 - 0.04 * uHover * (1.0 - scanlines));
     }
 
-    vec3 N = normalize(vNormal);
-    vec3 V = normalize(vViewPos);
-    vec3 L = normalize(vec3(uPointer.x * 0.85 + 0.3, uPointer.y * 0.75 + 0.45, 1.25));
+    vec3 L = normalize(vec3(uPointer.x * 0.9 + 0.3, uPointer.y * 0.8 + 0.45, 1.25));
     vec3 H = normalize(L + V);
-    float spec = pow(max(dot(N, H), 0.0), 40.0) * 0.2;
+    float spec = pow(max(dot(N, H), 0.0), 36.0) * (0.18 + 0.18 * uHover);
 
-    float vig = smoothstep(1.02, 0.34, length((vUv - 0.5) * vec2(1.12, 1.04)));
+    float vig = smoothstep(1.04, 0.34, length((vUv - 0.5) * vec2(1.12, 1.04)));
     col *= (0.82 + 0.18 * vig);
-    col += vec3(0.95, 0.97, 1.0) * spec;
+    col += vec3(0.96, 0.98, 1.0) * spec;
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -95,10 +120,6 @@ const PORTRAIT_FRAG = /* glsl */ `
 
 const MODE_INDEX = { studio: 0, mono: 1, scan: 2 };
 
-/**
- * Sleek Apple Pro / Linear Dark Studio 3D Portrait Slab of Rolando.
- * Brushed dark titanium 3D bevel, cool silver rim highlight, facial depth relief, drag-to-orbit.
- */
 export default function Scene3D({ mode = 'studio' }) {
   const containerRef = useRef(null);
   const modeRef = useRef(mode);
@@ -136,9 +157,9 @@ export default function Scene3D({ mode = 'studio' }) {
     const blueRim = new THREE.PointLight(0x3b82f6, 16, 12, 1.6);
     blueRim.position.set(-3.4, -1.6, 2.5);
     scene.add(blueRim);
-    const silverRim = new THREE.PointLight(0x94a3b8, 12, 12, 1.6);
-    silverRim.position.set(3.4, 2.4, 2.2);
-    scene.add(silverRim);
+    const cyanRim = new THREE.PointLight(0x22d3ee, 14, 12, 1.6);
+    cyanRim.position.set(3.4, 2.4, 2.2);
+    scene.add(cyanRim);
 
     const portraitGroup = new THREE.Group();
     scene.add(portraitGroup);
@@ -162,8 +183,9 @@ export default function Scene3D({ mode = 'studio' }) {
       fragmentShader: PORTRAIT_FRAG,
       uniforms: {
         uTexture: { value: portraitTex },
-        uDepthStrength: { value: 0.22 },
+        uDepthStrength: { value: 0.24 },
         uPointer: { value: new THREE.Vector2(0, 0) },
+        uHover: { value: 0 },
         uTime: { value: 0 },
         uMode: { value: MODE_INDEX[modeRef.current] ?? 0 },
         uTexAspect: { value: 1.0 },
@@ -174,44 +196,42 @@ export default function Scene3D({ mode = 'studio' }) {
     portraitMesh.position.z = 0.082;
     portraitGroup.add(portraitMesh);
 
-    // Sleek Dark Titanium 3D Bevel Frame
     const slabGeo = new THREE.BoxGeometry(planeW + 0.14, planeH + 0.14, 0.145);
     const slabMat = new THREE.MeshStandardMaterial({
       color: 0x161923,
-      roughness: 0.25,
+      roughness: 0.24,
       metalness: 0.88,
     });
     portraitGroup.add(new THREE.Mesh(slabGeo, slabMat));
 
-    // Refined Hairline Silver-Blue Metallic Rim Edge
     const trimEdge = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(planeW + 0.155, planeH + 0.155, 0.155)),
-      new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.42 })
+      new THREE.LineBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.48 })
     );
     portraitGroup.add(trimEdge);
 
-    // Subtle floating frosted backdrop layer behind the portrait for true 3D depth
     const backHalo = new THREE.Mesh(
       new THREE.PlaneGeometry(planeW + 0.42, planeH + 0.42),
-      new THREE.MeshBasicMaterial({
-        color: 0x3b82f6,
-        transparent: true,
-        opacity: 0.06,
-      })
+      new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.07 })
     );
     backHalo.position.z = -0.28;
     portraitGroup.add(backHalo);
 
-    const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+    const pointer = { x: 0, y: 0, tx: 0, ty: 0, hovering: false, hoverSmooth: 0 };
     const drag = { active: false, lastX: 0, lastY: 0, rotY: -0.08, rotX: 0.03, velY: 0, velX: 0 };
     const dom = renderer.domElement;
 
+    function onEnter() {
+      pointer.hovering = true;
+    }
+    function onLeave() {
+      pointer.hovering = false;
+    }
     function onDown(e) {
       drag.active = true;
       drag.lastX = e.clientX;
       drag.lastY = e.clientY;
     }
-
     function onMove(e) {
       const rect = container.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
@@ -227,11 +247,12 @@ export default function Scene3D({ mode = 'studio' }) {
         drag.lastY = e.clientY;
       }
     }
-
     function onUp() {
       drag.active = false;
     }
 
+    dom.addEventListener('pointerenter', onEnter);
+    dom.addEventListener('pointerleave', onLeave);
     dom.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerup', onUp, { passive: true });
@@ -252,8 +273,9 @@ export default function Scene3D({ mode = 'studio' }) {
       rafId = requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
 
-      pointer.x += (pointer.tx - pointer.x) * 0.07;
-      pointer.y += (pointer.ty - pointer.y) * 0.07;
+      pointer.x += (pointer.tx - pointer.x) * 0.08;
+      pointer.y += (pointer.ty - pointer.y) * 0.08;
+      pointer.hoverSmooth += ((pointer.hovering ? 1 : 0) - pointer.hoverSmooth) * 0.08;
 
       if (!drag.active) {
         drag.rotY += drag.velY;
@@ -267,11 +289,12 @@ export default function Scene3D({ mode = 'studio' }) {
       const modeInt = MODE_INDEX[modeRef.current] ?? 0;
       portraitMat.uniforms.uTime.value = t;
       portraitMat.uniforms.uPointer.value.set(pointer.x, pointer.y);
+      portraitMat.uniforms.uHover.value = pointer.hoverSmooth;
       portraitMat.uniforms.uMode.value = modeInt;
-      portraitMat.uniforms.uDepthStrength.value = modeInt === 2 ? 0.34 : 0.22;
+      portraitMat.uniforms.uDepthStrength.value = modeInt === 2 ? 0.34 : 0.24;
 
-      portraitGroup.rotation.y = drag.rotY + pointer.x * 0.22 + Math.sin(t * 0.65) * 0.035;
-      portraitGroup.rotation.x = drag.rotX - pointer.y * 0.14 + Math.cos(t * 0.55) * 0.02;
+      portraitGroup.rotation.y = drag.rotY + pointer.x * 0.24 + Math.sin(t * 0.65) * 0.035;
+      portraitGroup.rotation.x = drag.rotX - pointer.y * 0.16 + Math.cos(t * 0.55) * 0.02;
       portraitGroup.position.y = Math.sin(t * 0.9) * 0.05;
 
       renderer.render(scene, camera);
@@ -281,6 +304,8 @@ export default function Scene3D({ mode = 'studio' }) {
     return () => {
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
+      dom.removeEventListener('pointerenter', onEnter);
+      dom.removeEventListener('pointerleave', onLeave);
       dom.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
@@ -297,5 +322,5 @@ export default function Scene3D({ mode = 'studio' }) {
     };
   }, []);
 
-  return <div ref={containerRef} className="hero-portrait-3d-mount" aria-label="Interactive 3D Portrait of Rolando M. Majait" />;
+  return <div ref={containerRef} className="hero-portrait-3d-mount" aria-label="Interactive 3D Hologram Portrait of Rolando M. Majait" />;
 }

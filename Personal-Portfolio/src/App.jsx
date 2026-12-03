@@ -20,6 +20,7 @@ import './styles/portfolio3d.css';
 import AmbientDepth3D from './components/AmbientDepth3D';
 import Scene3D from './components/Scene3D';
 import Card3D from './components/Card3D';
+import HoloPhoto from './components/HoloPhoto';
 import ProjectModal from './components/ProjectModal';
 import Reveal from './components/Reveal';
 import ResumeDrawer from './components/ResumeDrawer';
@@ -223,7 +224,7 @@ export default function App() {
                     {[
                       { id: 'studio', label: 'Studio' },
                       { id: 'mono', label: 'Mono' },
-                      { id: 'scan', label: '3D Depth' },
+                      { id: 'scan', label: 'Hologram' },
                     ].map((m) => (
                       <button
                         key={m.id}
@@ -275,15 +276,18 @@ export default function App() {
                       style={{ height: '100%' }}
                       onClick={() => setSelectedProject(project)}
                     >
-                      <div className={`project-thumb-wrap ${project.imgFocus || ''}`}>
-                        <img src={project.image} alt={project.title} loading="lazy" />
+                      <HoloPhoto
+                        src={project.image}
+                        alt={project.title}
+                        className={`project-thumb-wrap ${project.imgFocus || ''}`}
+                      >
                         <div className="project-thumb-overlay" />
                         <span className="project-thumb-badge">{project.categoryLabel}</span>
                         <span className={`status-badge project-thumb-status status-${project.statusType}`}>
                           <span className="status-dot" />
                           {project.status}
                         </span>
-                      </div>
+                      </HoloPhoto>
 
                       <div className="project-body">
                         <div className="project-title-row">
@@ -434,22 +438,22 @@ export default function App() {
             <div className="container">
               <Reveal className="about-grid">
                 <Card3D className="about-photos-card" maxTilt={4}>
-                  <div
+                  <HoloPhoto
+                    src={PROFILE.outdoorPhoto}
+                    alt="Rolando outdoor portrait"
                     className="about-photo-slot"
                     onClick={() =>
                       setLightboxImg({ src: PROFILE.outdoorPhoto, title: 'Tacloban · Outdoor Photography' })
                     }
-                  >
-                    <img src={PROFILE.outdoorPhoto} alt="Rolando outdoor portrait" loading="lazy" />
-                  </div>
-                  <div
+                  />
+                  <HoloPhoto
+                    src={PROFILE.schoolEmblem}
+                    alt="La Verdad Christian College"
                     className="about-photo-slot emblem"
                     onClick={() =>
                       setLightboxImg({ src: PROFILE.schoolEmblem, title: 'La Verdad Christian College' })
                     }
-                  >
-                    <img src={PROFILE.schoolEmblem} alt="La Verdad Christian College" loading="lazy" />
-                  </div>
+                  />
                 </Card3D>
 
                 <Card3D className="about-story-card" maxTilt={4}>
