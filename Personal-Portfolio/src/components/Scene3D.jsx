@@ -1,195 +1,153 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import rolandoPortrait from '../assets/Imgs/rolando.jpg';
 
-const VERTEX_SHADER = /* glsl */ `
-  uniform float uTime;
+const PORTRAIT_VERT = /* glsl */ `
+  uniform sampler2D uTexture;
+  uniform float uDepthStrength;
   uniform vec2 uPointer;
-  uniform float uHover;
-  uniform float uDistort;
+  uniform float uTime;
 
+  varying vec2 vUv;
+  varying float vDepth;
   varying vec3 vNormal;
-  varying vec3 vViewPosition;
-  varying float vDisplacement;
-
-  // Ashima 3D Simplex Noise
-  vec4 permute(vec4 x) { return mod(((x * 34.0) + 1.0) * x, 289.0); }
-  vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
-
-  float snoise(vec3 v) {
-    const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0);
-    const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
-    vec3 i  = floor(v + dot(v, C.yyy));
-    vec3 x0 = v - i + dot(i, C.xxx);
-    vec3 g = step(x0.yzx, x0.xyz);
-    vec3 l = 1.0 - g;
-    vec3 i1 = min(g.xyz, l.zxy);
-    vec3 i2 = max(g.xyz, l.zxy);
-    vec3 x1 = x0 - i1 + C.xxx;
-    vec3 x2 = x0 - i2 + C.yyy;
-    vec3 x3 = x0 - D.yyy;
-    i = mod(i, 289.0);
-    vec4 p = permute(permute(permute(
-              i.z + vec4(0.0, i1.z, i2.z, 1.0))
-            + i.y + vec4(0.0, i1.y, i2.y, 1.0))
-            + i.x + vec4(0.0, i1.x, i2.x, 1.0));
-    float n_ = 1.0 / 7.0;
-    vec3 ns = n_ * D.wyz - D.xzx;
-    vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
-    vec4 x_ = floor(j * ns.z);
-    vec4 y_ = floor(j - 7.0 * x_);
-    vec4 x = x_ * ns.x + ns.yyyy;
-    vec4 y = y_ * ns.x + ns.yyyy;
-    vec4 h = 1.0 - abs(x) - abs(y);
-    vec4 b0 = vec4(x.xy, y.xy);
-    vec4 b1 = vec4(x.zw, y.zw);
-    vec4 s0 = floor(b0) * 2.0 + 1.0;
-    vec4 s1 = floor(b1) * 2.0 + 1.0;
-    vec4 sh = -step(h, vec4(0.0));
-    vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
-    vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
-    vec3 p0 = vec3(a0.xy, h.x);
-    vec3 p1 = vec3(a0.zw, h.y);
-    vec3 p2 = vec3(a1.xy, h.z);
-    vec3 p3 = vec3(a1.zw, h.w);
-    vec4 norm = taylorInvSqrt(vec4(dot(p0, p0), dot(p1, p1), dot(p2, p2), dot(p3, p3)));
-    p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
-    vec4 m = max(0.6 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
-    m = m * m;
-    return 42.0 * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));
-  }
-
-  float getElevation(vec3 p) {
-    float t = uTime * 0.28;
-    float n1 = snoise(p * 1.18 + vec3(t, t * 0.6, -t * 0.5));
-    float n2 = snoise(p * 2.35 - vec3(t * 0.7, -t * 0.8, t * 0.4)) * 0.35;
-    float pointerPull = dot(normalize(p), normalize(vec3(uPointer.x, uPointer.y, 0.85)));
-    float magnetic = smoothstep(0.35, 1.0, pointerPull) * 0.14 * uHover;
-    return (n1 + n2) * uDistort + magnetic;
-  }
+  varying vec3 vViewPos;
 
   void main() {
+    vUv = uv;
+
+    // Sample portrait for subtle facial-contour depth relief
+    vec4 tex = texture2D(uTexture, uv);
+    float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+
+    // Smooth radial portrait mask centered on face so head/shoulders lift gently in 3D
+    vec2 faceCenter = vec2(0.5, 0.54);
+    float dist = length((uv - faceCenter) * vec2(1.25, 1.0));
+    float subjectMask = smoothstep(0.68, 0.14, dist);
+
+    // Subtle organic breathing micro-motion + luminance contour relief
+    float relief = subjectMask * (0.55 + luma * 0.45) * uDepthStrength;
+    float edgeTaper = smoothstep(0.0, 0.08, uv.x) * smoothstep(1.0, 0.92, uv.x)
+                    * smoothstep(0.0, 0.08, uv.y) * smoothstep(1.0, 0.92, uv.y);
+
     vec3 pos = position;
-    vec3 nrm = normalize(normal);
+    pos.z += relief * edgeTaper;
 
-    float elev = getElevation(pos);
-    vec3 displaced = pos + nrm * elev;
+    // Approximate perturbed normal from radial relief for realistic studio glass highlight
+    vec2 radialGrad = (uv - faceCenter) * subjectMask * uDepthStrength * 1.4;
+    vec3 nrm = normalize(vec3(-radialGrad.x, -radialGrad.y, 1.0));
 
-    // Finite-difference tangent perturbation for silky studio-accurate normals
-    float eps = 0.015;
-    vec3 up = abs(nrm.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-    vec3 tangent = normalize(cross(up, nrm));
-    vec3 bitangent = normalize(cross(nrm, tangent));
-
-    vec3 pT = pos + tangent * eps;
-    vec3 pB = pos + bitangent * eps;
-    vec3 dT = (pT + normalize(pT) * getElevation(pT)) - displaced;
-    vec3 dB = (pB + normalize(pB) * getElevation(pB)) - displaced;
-    vec3 computedNormal = normalize(cross(dT, dB));
-
-    vDisplacement = elev;
-    vNormal = normalize(normalMatrix * computedNormal);
-    vec4 mvPos = modelViewMatrix * vec4(displaced, 1.0);
-    vViewPosition = -mvPos.xyz;
+    vDepth = relief;
+    vNormal = normalize(normalMatrix * nrm);
+    vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+    vViewPos = -mvPos.xyz;
 
     gl_Position = projectionMatrix * mvPos;
   }
 `;
 
-const FRAGMENT_SHADER = /* glsl */ `
+const PORTRAIT_FRAG = /* glsl */ `
+  uniform sampler2D uTexture;
+  uniform vec2 uPointer;
   uniform float uTime;
-  uniform vec3 uAccentA;
-  uniform vec3 uAccentB;
-  uniform float uWireGlow;
+  uniform int uMode; // 0 = Studio Color, 1 = Editorial B&W, 2 = 3D Scan Mesh
+  uniform float uTexAspect;
+  uniform float uPlaneAspect;
 
+  varying vec2 vUv;
+  varying float vDepth;
   varying vec3 vNormal;
-  varying vec3 vViewPosition;
-  varying float vDisplacement;
+  varying vec3 vViewPos;
+
+  // Cover-fit UV so portrait never stretches
+  vec2 coverUv(vec2 uv, float texAspect, float planeAspect) {
+    vec2 scale = vec2(1.0);
+    if (planeAspect > texAspect) {
+      scale.y = texAspect / planeAspect;
+    } else {
+      scale.x = planeAspect / texAspect;
+    }
+    return (uv - 0.5) * scale + 0.5;
+  }
 
   void main() {
+    // Subtle 3D parallax UV shift driven by cursor & depth
+    vec2 baseUv = coverUv(vUv, uTexAspect, uPlaneAspect);
+    vec2 parallaxOffset = uPointer * vDepth * 0.045;
+    vec2 sampleUv = clamp(baseUv - parallaxOffset, 0.002, 0.998);
+
+    vec3 col = texture2D(uTexture, sampleUv).rgb;
+
+    // Gentle editorial contrast curve
+    col = pow(col, vec3(1.03));
+
+    if (uMode == 1) {
+      // Editorial High-Contrast Monochrome with subtle warm studio shadow
+      float gray = dot(col, vec3(0.299, 0.587, 0.114));
+      gray = smoothstep(0.06, 0.96, gray);
+      col = mix(vec3(0.06, 0.055, 0.058), vec3(0.98, 0.96, 0.94), gray);
+    } else if (uMode == 2) {
+      // 3D Studio Depth-Scan Overlay (Blender-inspired wireframe + topo contour)
+      float gray = dot(col, vec3(0.299, 0.587, 0.114));
+      vec3 baseMono = mix(vec3(0.05, 0.055, 0.07), vec3(0.75, 0.77, 0.82), gray * 0.85);
+
+      // Clean topographic contour rings along facial 3D relief
+      float contour = abs(fract(vDepth * 26.0 - uTime * 0.18) - 0.5);
+      float contourLine = 1.0 - smoothstep(0.015, 0.065, contour);
+
+      // Subtle architectural grid lines
+      vec2 g = abs(fract(vUv * vec2(18.0, 22.0) - 0.5) - 0.5) / fwidth(vUv * vec2(18.0, 22.0));
+      float gridLine = 1.0 - min(min(g.x, g.y), 1.0);
+
+      vec3 vermilion = vec3(1.0, 0.302, 0.11);
+      col = baseMono + vermilion * contourLine * 0.42 + vec3(0.35, 0.65, 1.0) * gridLine * 0.12;
+    }
+
+    // Subtle soft studio glass specular sweep following cursor
     vec3 N = normalize(vNormal);
-    vec3 V = normalize(vViewPosition);
-    vec3 R = reflect(-V, N);
+    vec3 V = normalize(vViewPos);
+    vec3 L = normalize(vec3(uPointer.x * 0.9 + 0.35, uPointer.y * 0.8 + 0.45, 1.2));
+    vec3 H = normalize(L + V);
+    float spec = pow(max(dot(N, H), 0.0), 36.0) * 0.22;
 
-    // Studio Softbox Environment Lighting (Cycles / Octane look)
-    vec3 keyDir = normalize(vec3(0.65, 0.85, 0.6));
-    vec3 fillDir = normalize(vec3(-0.8, 0.25, 0.5));
-    vec3 rimDir = normalize(vec3(-0.35, -0.55, -0.75));
-
-    float keyDiff = max(dot(N, keyDir), 0.0);
-    float fillDiff = max(dot(N, fillDir), 0.0);
-
-    // Sharp metallic studio softbox specular bands
-    vec3 H1 = normalize(keyDir + V);
-    vec3 H2 = normalize(fillDir + V);
-    float specKey = pow(max(dot(N, H1), 0.0), 42.0);
-    float specSoft = pow(max(dot(N, H1), 0.0), 9.0);
-    float specFill = pow(max(dot(N, H2), 0.0), 20.0);
-
-    // Studio strip reflection across liquid-metal curves
-    float strip = smoothstep(0.32, 0.72, sin(R.y * 5.2 + R.x * 2.4 + uTime * 0.25));
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.1);
-
-    // Deep obsidian ceramic/chrome base
-    vec3 baseColor = vec3(0.055, 0.06, 0.078);
-    vec3 chromeTint = mix(vec3(0.16, 0.17, 0.22), vec3(0.95, 0.94, 0.92), strip * 0.42);
-
-    vec3 col = baseColor;
-    col += chromeTint * keyDiff * 0.55;
-    col += uAccentB * fillDiff * 0.24;
-    col += vec3(1.0, 0.98, 0.95) * (specKey * 1.15 + specSoft * 0.22);
-    col += uAccentA * (specFill * 0.55 + fresnel * 1.25);
-    col += uAccentB * pow(1.0 - max(dot(N, V), 0.0), 5.0) * 0.55;
-
-    // Subtle elevation warmth along sculpted ridges
-    float ridge = smoothstep(0.08, 0.34, vDisplacement);
-    col += uAccentA * ridge * 0.22;
-
-    // Clean rim separation against dark studio
-    float rimBack = pow(max(dot(N, rimDir), 0.0), 2.5) * fresnel;
-    col += vec3(1.0, 0.92, 0.85) * rimBack * 0.45;
-
-    // Subtle filmic tone curve
-    col = col / (col + vec3(0.85));
-    col = pow(col, vec3(0.92));
+    // Gentle editorial vignette around frame edges
+    float vig = smoothstep(0.98, 0.35, length((vUv - 0.5) * vec2(1.15, 1.05)));
+    col *= (0.78 + 0.22 * vig);
+    col += vec3(1.0, 0.97, 0.94) * spec;
 
     gl_FragColor = vec4(col, 1.0);
   }
 `;
 
-const ACCENT_THEMES = {
-  all: { a: new THREE.Color('#ff4d1c'), b: new THREE.Color('#3b82f6') },
-  web: { a: new THREE.Color('#3b82f6'), b: new THREE.Color('#38bdf8') },
-  animation: { a: new THREE.Color('#ff4d1c'), b: new THREE.Color('#f59e0b') },
-  photography: { a: new THREE.Color('#14b8a6'), b: new THREE.Color('#f59e0b') },
+const MODE_INDEX = {
+  studio: 0,
+  mono: 1,
+  scan: 2,
 };
 
 /**
- * Custom GLSL Liquid-Obsidian & Chrome Studio Sculpture.
- * Replaces blocky box-primitives with an organic, Octane/Cycles-inspired
- * real-time shader sculpture that responds fluidly to cursor movement and drag.
+ * Interactive 3D Sculpted Portrait Card (Rolando's real portrait in Three.js).
+ * Features real GLSL facial-contour depth relief, mouse-driven 3D parallax & tilt,
+ * drag-to-orbit inspection, machined dark metallic 3D bezel, and Studio / B&W / 3D Scan modes.
  */
-export default function Scene3D({ activeFocus = 'all', wireframe = false }) {
+export default function Scene3D({ mode = 'studio' }) {
   const containerRef = useRef(null);
-  const stateRef = useRef({ activeFocus, wireframe });
+  const modeRef = useRef(mode);
 
   useEffect(() => {
-    stateRef.current.activeFocus = activeFocus;
-  }, [activeFocus]);
-
-  useEffect(() => {
-    stateRef.current.wireframe = wireframe;
-  }, [wireframe]);
+    modeRef.current = mode;
+  }, [mode]);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    const w = container.clientWidth || 640;
-    const h = container.clientHeight || 560;
+    const w = container.clientWidth || 520;
+    const h = container.clientHeight || 540;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(36, w / h, 0.1, 50);
-    camera.position.set(0, 0, 5.9);
+    const camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 40);
+    camera.position.set(0, 0, 5.45);
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -198,56 +156,102 @@ export default function Scene3D({ activeFocus = 'all', wireframe = false }) {
     });
     renderer.setSize(w, h);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
     container.appendChild(renderer.domElement);
 
-    // High-subdivision smooth sculptural sphere (zero jagged facets!)
-    const geo = new THREE.IcosahedronGeometry(1.62, 64);
-    const shaderMat = new THREE.ShaderMaterial({
-      vertexShader: VERTEX_SHADER,
-      fragmentShader: FRAGMENT_SHADER,
+    // Studio 3-Point Rim Lighting for the 3D Bezel Frame
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x18181b, 0.9));
+    const keyLight = new THREE.DirectionalLight(0xfff7ed, 2.0);
+    keyLight.position.set(4, 6, 6);
+    scene.add(keyLight);
+    const rimOrange = new THREE.PointLight(0xff4d1c, 16, 12, 1.6);
+    rimOrange.position.set(-3.2, -1.8, 2.6);
+    scene.add(rimOrange);
+    const rimCool = new THREE.PointLight(0x60a5fa, 12, 12, 1.6);
+    rimCool.position.set(3.4, 2.4, 2.0);
+    scene.add(rimCool);
+
+    // 3D Portrait Assembly Group
+    const portraitGroup = new THREE.Group();
+    scene.add(portraitGroup);
+
+    const planeW = 2.45;
+    const planeH = 2.95;
+    const planeAspect = planeW / planeH;
+
+    // Load Rolando's real portrait texture
+    const loader = new THREE.TextureLoader();
+    const portraitTex = loader.load(rolandoPortrait, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      if (tex.image && tex.image.width && tex.image.height) {
+        portraitMat.uniforms.uTexAspect.value = tex.image.width / tex.image.height;
+      }
+    });
+    portraitTex.colorSpace = THREE.SRGBColorSpace;
+
+    // High-subdivision front portrait plane for smooth 3D facial depth relief
+    const portraitGeo = new THREE.PlaneGeometry(planeW, planeH, 72, 86);
+    const portraitMat = new THREE.ShaderMaterial({
+      vertexShader: PORTRAIT_VERT,
+      fragmentShader: PORTRAIT_FRAG,
       uniforms: {
-        uTime: { value: 0 },
+        uTexture: { value: portraitTex },
+        uDepthStrength: { value: 0.24 },
         uPointer: { value: new THREE.Vector2(0, 0) },
-        uHover: { value: 0 },
-        uDistort: { value: 0.28 },
-        uAccentA: { value: ACCENT_THEMES.all.a.clone() },
-        uAccentB: { value: ACCENT_THEMES.all.b.clone() },
-        uWireGlow: { value: 0 },
+        uTime: { value: 0 },
+        uMode: { value: MODE_INDEX[modeRef.current] ?? 0 },
+        uTexAspect: { value: 1.0 },
+        uPlaneAspect: { value: planeAspect },
       },
-      wireframe: false,
     });
+    const portraitMesh = new THREE.Mesh(portraitGeo, portraitMat);
+    portraitMesh.position.z = 0.085;
+    portraitGroup.add(portraitMesh);
 
-    const sculpture = new THREE.Mesh(geo, shaderMat);
-    scene.add(sculpture);
-
-    // Ultra-fine subtle architectural orbital measurement ring (minimal luxury detail)
-    const ringGeo = new THREE.TorusGeometry(2.22, 0.0055, 12, 128);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.14,
+    // Machined Anodized 3D Slab Backing (real physical depth when orbited!)
+    const slabGeo = new THREE.BoxGeometry(planeW + 0.14, planeH + 0.14, 0.15);
+    const slabMat = new THREE.MeshStandardMaterial({
+      color: 0x161820,
+      roughness: 0.28,
+      metalness: 0.85,
     });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.set(1.18, 0.35, 0);
-    scene.add(ring);
+    const slabMesh = new THREE.Mesh(slabGeo, slabMat);
+    portraitGroup.add(slabMesh);
 
-    // Pointer & Drag Physics
-    const pointer = { x: 0, y: 0, tx: 0, ty: 0, hovering: false, hoverSmooth: 0 };
-    const drag = { active: false, lastX: 0, lastY: 0, rotY: 0, rotX: 0, velY: 0, velX: 0 };
+    // Crisp Vermilion Precision Outer Trim Wire
+    const trimEdge = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(planeW + 0.18, planeH + 0.18, 0.17)),
+      new THREE.LineBasicMaterial({ color: 0xff4d1c, transparent: true, opacity: 0.55 })
+    );
+    portraitGroup.add(trimEdge);
+
+    // Subtle floating architectural back-plate for extra 3D depth separation
+    const backPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(planeW + 0.52, planeH + 0.52),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.05,
+      })
+    );
+    backPlate.position.z = -0.34;
+    portraitGroup.add(backPlate);
+
+    // Interactive Pointer Tilt + Drag-to-Orbit Physics
+    const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+    const drag = { active: false, lastX: 0, lastY: 0, rotY: -0.1, rotX: 0.04, velY: 0, velX: 0 };
     const dom = renderer.domElement;
 
-    function onEnter() {
-      pointer.hovering = true;
-    }
-    function onLeave() {
-      pointer.hovering = false;
-    }
-    function onDown(e) {
+    function onPointerDown(e) {
       drag.active = true;
       drag.lastX = e.clientX;
       drag.lastY = e.clientY;
     }
-    function onMove(e) {
+
+    function onPointerMove(e) {
       const rect = container.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
         pointer.tx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -255,26 +259,25 @@ export default function Scene3D({ activeFocus = 'all', wireframe = false }) {
       }
       if (drag.active) {
         drag.velY = (e.clientX - drag.lastX) * 0.008;
-        drag.velX = (e.clientY - drag.lastY) * 0.008;
-        drag.rotY += drag.velY;
-        drag.rotX += drag.velX;
+        drag.velX = (e.clientY - drag.lastY) * 0.006;
+        drag.rotY = Math.max(-0.85, Math.min(0.85, drag.rotY + drag.velY));
+        drag.rotX = Math.max(-0.5, Math.min(0.5, drag.rotX + drag.velX));
         drag.lastX = e.clientX;
         drag.lastY = e.clientY;
       }
     }
-    function onUp() {
+
+    function onPointerUp() {
       drag.active = false;
     }
 
-    dom.addEventListener('pointerenter', onEnter);
-    dom.addEventListener('pointerleave', onLeave);
-    dom.addEventListener('pointerdown', onDown);
-    window.addEventListener('pointermove', onMove, { passive: true });
-    window.addEventListener('pointerup', onUp, { passive: true });
+    dom.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerUp, { passive: true });
 
     const resizeObserver = new ResizeObserver(() => {
-      const nw = container.clientWidth || 640;
-      const nh = container.clientHeight || 560;
+      const nw = container.clientWidth || 520;
+      const nh = container.clientHeight || 540;
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
@@ -290,28 +293,26 @@ export default function Scene3D({ activeFocus = 'all', wireframe = false }) {
 
       pointer.x += (pointer.tx - pointer.x) * 0.07;
       pointer.y += (pointer.ty - pointer.y) * 0.07;
-      pointer.hoverSmooth += ((pointer.hovering ? 1 : 0) - pointer.hoverSmooth) * 0.06;
 
       if (!drag.active) {
-        drag.rotY += drag.velY + 0.0022;
+        drag.rotY += drag.velY;
         drag.rotX += drag.velX;
-        drag.velY *= 0.93;
-        drag.velX *= 0.93;
+        drag.velY *= 0.9;
+        drag.velX *= 0.9;
+        // Gently spring back toward natural studio facing angle
+        drag.rotY += (-0.08 - drag.rotY) * 0.025;
+        drag.rotX += (0.03 - drag.rotX) * 0.025;
       }
 
-      const themeColors = ACCENT_THEMES[stateRef.current.activeFocus] || ACCENT_THEMES.all;
-      shaderMat.uniforms.uTime.value = t;
-      shaderMat.uniforms.uPointer.value.set(pointer.x, pointer.y);
-      shaderMat.uniforms.uHover.value = pointer.hoverSmooth;
-      shaderMat.uniforms.uAccentA.value.lerp(themeColors.a, 0.06);
-      shaderMat.uniforms.uAccentB.value.lerp(themeColors.b, 0.06);
-      shaderMat.wireframe = stateRef.current.wireframe;
+      const modeInt = MODE_INDEX[modeRef.current] ?? 0;
+      portraitMat.uniforms.uTime.value = t;
+      portraitMat.uniforms.uPointer.value.set(pointer.x, pointer.y);
+      portraitMat.uniforms.uMode.value = modeInt;
+      portraitMat.uniforms.uDepthStrength.value = modeInt === 2 ? 0.34 : 0.22;
 
-      sculpture.rotation.y = drag.rotY + pointer.x * 0.25;
-      sculpture.rotation.x = drag.rotX - pointer.y * 0.18;
-
-      ring.rotation.z = t * 0.12;
-      ring.rotation.y = 0.35 + pointer.x * 0.18;
+      portraitGroup.rotation.y = drag.rotY + pointer.x * 0.24 + Math.sin(t * 0.65) * 0.04;
+      portraitGroup.rotation.x = drag.rotX - pointer.y * 0.16 + Math.cos(t * 0.55) * 0.025;
+      portraitGroup.position.y = Math.sin(t * 0.9) * 0.055;
 
       renderer.render(scene, camera);
     }
@@ -320,19 +321,29 @@ export default function Scene3D({ activeFocus = 'all', wireframe = false }) {
     return () => {
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
-      dom.removeEventListener('pointerenter', onEnter);
-      dom.removeEventListener('pointerleave', onLeave);
-      dom.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      geo.dispose();
-      shaderMat.dispose();
-      ringGeo.dispose();
-      ringMat.dispose();
+      dom.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+
+      portraitGeo.dispose();
+      portraitMat.dispose();
+      portraitTex.dispose();
+      slabGeo.dispose();
+      slabMat.dispose();
+      trimEdge.geometry.dispose();
+      trimEdge.material.dispose();
+      backPlate.geometry.dispose();
+      backPlate.material.dispose();
       renderer.dispose();
       if (dom.parentNode === container) container.removeChild(dom);
     };
   }, []);
 
-  return <div ref={containerRef} className="glsl-sculpture-mount" aria-label="Interactive 3D Liquid Studio Sculpture" />;
+  return (
+    <div
+      ref={containerRef}
+      className="glsl-sculpture-mount"
+      aria-label="Interactive 3D Portrait of Rolando M. Majait"
+    />
+  );
 }

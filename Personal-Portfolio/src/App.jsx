@@ -21,8 +21,8 @@ import TechMarquee from './components/TechMarquee';
 import Reveal from './components/Reveal';
 import ResumeDrawer from './components/ResumeDrawer';
 import CommandPalette from './components/CommandPalette';
-import rolandoImg from './assets/Imgs/rolando.jpg';
 import landoImg from './assets/Imgs/lando.jpg';
+import lvccImg from './assets/Imgs/lvcc.jpg';
 import {
   EDUCATION_TIMELINE,
   EXPERIENCE_TIMELINE,
@@ -37,9 +37,8 @@ export default function App() {
   const [activeSection, setActiveSection] = useState('home');
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // 3D GLSL Sculpture controls
-  const [focusTone, setFocusTone] = useState('all');
-  const [wireframe, setWireframe] = useState(false);
+  // Interactive 3D Portrait mode ('studio' | 'mono' | 'scan')
+  const [portraitMode, setPortraitMode] = useState('studio');
 
   // Work Index
   const [projectFilter, setProjectFilter] = useState('all');
@@ -129,9 +128,6 @@ export default function App() {
     <>
       <div className="paper-grain-overlay" aria-hidden="true" />
 
-      {/* ====================================================================
-          HEADER
-      ==================================================================== */}
       <header className="site-header">
         <div className="header-inner">
           <a href="#home" className="brand-mark" onClick={() => setMenuOpen(false)}>
@@ -183,9 +179,7 @@ export default function App() {
       </header>
 
       <main>
-        {/* ==================================================================
-            01 · HERO (MINIMAL TEXT + LIQUID-OBSIDIAN GLSL 3D SCULPTURE)
-        ================================================================== */}
+        {/* 01 · HERO — INTERACTIVE 3D PORTRAIT OF ROLANDO */}
         <section id="home" className="hero-band">
           <div className="container">
             <div className="hero-grid">
@@ -216,36 +210,27 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Seamless Custom GLSL 3D Liquid Studio Sculpture */}
+              {/* Interactive 3D Sculpted Portrait */}
               <div className="hero-sculpture-col">
-                <Scene3D activeFocus={focusTone} wireframe={wireframe} />
+                <Scene3D mode={portraitMode} />
 
                 <div className="sculpture-controls">
                   {[
-                    { id: 'all', label: 'Studio', color: '#ff4d1c' },
-                    { id: 'web', label: 'Web', color: '#3b82f6' },
-                    { id: 'animation', label: '3D', color: '#f59e0b' },
-                    { id: 'photography', label: 'Media', color: '#14b8a6' },
+                    { id: 'studio', label: 'Studio', color: '#ff4d1c' },
+                    { id: 'mono', label: 'B&W', color: '#ffffff' },
+                    { id: 'scan', label: '3D Scan', color: '#3b82f6' },
                   ].map((item) => (
                     <button
                       key={item.id}
                       type="button"
-                      className={`sculpt-pill ${focusTone === item.id ? 'active' : ''}`}
+                      className={`sculpt-pill ${portraitMode === item.id ? 'active' : ''}`}
                       style={{ '--pill-accent': item.color }}
-                      onClick={() => setFocusTone(item.id)}
+                      onClick={() => setPortraitMode(item.id)}
                     >
                       <span className="sculpt-dot" />
                       <span>{item.label}</span>
                     </button>
                   ))}
-                  <button
-                    type="button"
-                    className={`sculpt-pill ${wireframe ? 'active' : ''}`}
-                    style={{ '--pill-accent': '#ffffff' }}
-                    onClick={() => setWireframe((w) => !w)}
-                  >
-                    <span>{wireframe ? 'Solid' : 'Mesh'}</span>
-                  </button>
                 </div>
               </div>
             </div>
@@ -254,9 +239,7 @@ export default function App() {
 
         <TechMarquee />
 
-        {/* ==================================================================
-            02 · SELECTED WORK (CLEAN INDEX + LIVE HOVER PREVIEW)
-        ================================================================== */}
+        {/* 02 · SELECTED WORK */}
         <section id="projects" className="band-cream">
           <div className="container">
             <Reveal className="section-top">
@@ -339,9 +322,7 @@ export default function App() {
           </div>
         </section>
 
-        {/* ==================================================================
-            03 · SKILLS (ULTRA-CLEAN 3-ROW CHIP MATRIX)
-        ================================================================== */}
+        {/* 03 · SKILLS */}
         <section id="skills" className="band-obsidian">
           <div className="container">
             <Reveal className="section-top">
@@ -373,9 +354,7 @@ export default function App() {
           </div>
         </section>
 
-        {/* ==================================================================
-            04 · RESUME (CONCISE SCANNABLE CV)
-        ================================================================== */}
+        {/* 04 · RESUME */}
         <section id="resume" className="band-white">
           <div className="container">
             <Reveal className="section-top">
@@ -443,24 +422,22 @@ export default function App() {
           </div>
         </section>
 
-        {/* ==================================================================
-            05 · ABOUT (VISUAL PHOTO DUO + 2 CONCISE SENTENCES)
-        ================================================================== */}
+        {/* 05 · ABOUT */}
         <section id="about" className="band-cream">
           <div className="container">
             <Reveal className="about-minimal-grid">
               <div className="about-photo-duo">
                 <div
-                  className="about-photo portrait"
-                  onClick={() => setLightboxImg({ src: rolandoImg, title: PROFILE.name })}
-                >
-                  <img src={rolandoImg} alt={PROFILE.name} loading="lazy" />
-                </div>
-                <div
                   className="about-photo outdoor"
-                  onClick={() => setLightboxImg({ src: landoImg, title: 'Tacloban · Photography' })}
+                  onClick={() => setLightboxImg({ src: landoImg, title: 'Tacloban · Outdoor Photography' })}
                 >
                   <img src={landoImg} alt="Rolando outdoor portrait" loading="lazy" />
+                </div>
+                <div
+                  className="about-photo emblem"
+                  onClick={() => setLightboxImg({ src: lvccImg, title: 'La Verdad Christian College' })}
+                >
+                  <img src={lvccImg} alt="La Verdad Christian College" loading="lazy" />
                 </div>
               </div>
 
@@ -484,9 +461,7 @@ export default function App() {
           </div>
         </section>
 
-        {/* ==================================================================
-            06 · CONTACT (BIG EMAIL + QUICK MESSAGE)
-        ================================================================== */}
+        {/* 06 · CONTACT */}
         <section id="contact" className="band-obsidian">
           <div className="container">
             <Reveal className="contact-split">
@@ -594,7 +569,9 @@ export default function App() {
         onClose={() => setCmdOpen(false)}
         onOpenResume={() => setResumeOpen(true)}
         onCopyEmail={copyEmail}
-        onToggleWireframe={() => setWireframe((w) => !w)}
+        onCyclePortraitMode={() =>
+          setPortraitMode((m) => (m === 'studio' ? 'mono' : m === 'mono' ? 'scan' : 'studio'))
+        }
         resumeHref={resumeHref}
       />
     </>

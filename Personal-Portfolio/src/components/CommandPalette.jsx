@@ -15,7 +15,7 @@ export default function CommandPalette({
   onClose,
   onOpenResume,
   onCopyEmail,
-  onToggleWireframe,
+  onCyclePortraitMode,
   resumeHref,
 }) {
   const [query, setQuery] = useState('');
@@ -63,13 +63,13 @@ export default function CommandPalette({
         run: () => onCopyEmail(),
       },
       {
-        id: 'toggle-wire',
-        group: '3D Sculpture',
-        label: 'Toggle 3D Wireframe Mesh',
-        keywords: '3d wireframe mesh shader',
+        id: 'cycle-portrait',
+        group: '3D Portrait',
+        label: 'Switch 3D Portrait Style (Studio / B&W / 3D Scan)',
+        keywords: '3d portrait photo scan mono studio',
         icon: '3d',
         run: () => {
-          onToggleWireframe();
+          onCyclePortraitMode();
           document.getElementById('home')?.scrollIntoView({ behavior: 'smooth' });
         },
       },
@@ -91,7 +91,7 @@ export default function CommandPalette({
         run: () => window.open(PROFILE.socials.linkedin, '_blank', 'noopener,noreferrer'),
       },
     ];
-  }, [onOpenResume, onCopyEmail, onToggleWireframe, resumeHref]);
+  }, [onOpenResume, onCopyEmail, onCyclePortraitMode, resumeHref]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
